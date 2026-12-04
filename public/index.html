@@ -42,7 +42,7 @@
       background: linear-gradient(135deg, var(--purple), #6d28d9); border-color: transparent; color: #fff;
     }
     .btn:hover { opacity: 0.92; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
     .card {
       background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
     }
@@ -182,7 +182,7 @@
             <div class="card">
               <div class="muted">Execution Risk Score</div>
               <div style="font-size:1.35rem;font-weight:700;" class="risk-${r.level}">${r.score}/100 (${r.level})</div>
-              <div class="mono muted">Est. Slippage ($${size}): ${r.slippageEstimates.usd1000 && size === 1000 ? r.slippageEstimates.usd1000 : ((size / ((tp?.reserveUsd || 1)/2 + size))*100).toFixed(3)}%</div>
+              <div class="mono muted">Est. Slippage ($${size}): ${r.slippageEstimates.usd1000 && size === 1000 ? r.slippageEstimates.usd1000 : ((size / ((tp?.reserveUsd || 1)/2 + size))*100).toFixed(4)}%</div>
             </div>
             <div class="card">
               <div class="muted">On-Chain SPL Authorities</div>
@@ -200,7 +200,20 @@
 
     document.getElementById('analyzeBtn').addEventListener('click', analyzeToken);
 
-    document.getElementById('connectBtn').addEventListener('click', async () => {
+    let connectedAddr = null;
+    const connectBtn = document.getElementById('connectBtn');
+
+    connectBtn.addEventListener('click', async () => {
+      if (connectedAddr) {
+        if (window.solana?.disconnect) {
+          try { await window.solana.disconnect(); } catch {}
+        }
+        connectedAddr = null;
+        document.getElementById('walletStatus').textContent = 'Wallet: Not connected';
+        document.getElementById('walletPanel').style.display = 'none';
+        connectBtn.textContent = 'Connect Phantom';
+        return;
+      }
       const provider = window.solana;
       if (!provider || !provider.isPhantom) {
         const manual = prompt('Phantom extension not detected in this browser. Paste any Solana public address to inspect:');
@@ -212,6 +225,8 @@
     });
 
     async function loadWallet(addr) {
+      connectedAddr = addr;
+      connectBtn.textContent = 'Disconnect';
       document.getElementById('walletStatus').textContent = `Wallet: ${addr.slice(0,4)}...${addr.slice(-4)}`;
       const panel = document.getElementById('walletPanel');
       panel.style.display = 'block';
