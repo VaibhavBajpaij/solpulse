@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SolPulse — Solana Execution &amp; Liquidity Risk Terminal</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #131823;
+      --border: #232b3a;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #14f195;
+      --purple: #9945ff;
+      --danger: #f85149;
+      --warn: #d29922;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 48px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 1.4rem; display: flex; align-items: center; gap: 10px; }
+    .badge {
+      font-size: 0.72rem; padding: 2px 8px; border-radius: 999px;
+      background: rgba(20, 241, 149, 0.12); color: var(--accent); border: 1px solid rgba(20, 241, 149, 0.35);
+    }
+    .btn {
+      cursor: pointer; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+      padding: 8px 14px; border-radius: 8px; font-weight: 600; font-size: 0.88rem;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--purple), #6d28d9); border-color: transparent; color: #fff;
+    }
+    .btn:hover { opacity: 0.92; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.84rem; }
+    .search-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+    input, select {
+      background: #0d1117; border: 1px solid var(--border); color: var(--text);
+      padding: 10px 12px; border-radius: 8px; font-size: 0.9rem;
+    }
+    input.grow { flex: 1; min-width: 240px; }
+    .risk-LOW { color: var(--accent); }
+    .risk-MEDIUM { color: var(--warn); }
+    .risk-HIGH { color: var(--danger); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    tr.clickable:hover { background: rgba(255,255,255,0.03); cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>SolPulse <span class="badge">CoinGecko API + Solana RPC</span></h1>
+        <div class="muted">Pre-swap DEX execution slippage, pool depth &amp; SPL mint/freeze authority scanner</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span id="walletStatus" class="mono muted">Wallet: Not connected</span>
+        <button id="connectBtn" class="btn btn-primary">Connect Phantom</button>
+      </div>
+    </header>
+
+    <div id="benchmarks" class="grid"></div>
+
+    <div class="card" style="margin-bottom:18px;">
+      <h3 style="margin-top:0;">Inspect Solana Token Mint &amp; Execution Risk</h3>
+      <div class="search-row">
+        <input id="mintInput" class="grow mono" placeholder="Enter Solana SPL mint (e.g. JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN)"
+          value="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN" />
+        <input id="sizeInput" type="number" min="10" step="100" value="1000" style="width:130px;" title="Order size (USD)" />
+        <button id="analyzeBtn" class="btn btn-primary">Analyze Token</button>
+      </div>
+      <div id="analysisResult" class="muted">Loading live analysis...</div>
+    </div>
+
+    <div id="walletPanel" class="card" style="margin-bottom:18px; display:none;">
+      <h3 style="margin-top:0;">Connected Wallet On-Chain Portfolio</h3>
+      <div id="walletDetails" class="muted"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Live Trending Solana Pools (CoinGecko / GeckoTerminal)</h3>
+      <div class="muted" style="margin-bottom:10px;">Click any row to inspect its base token mint authority &amp; slippage profile.</div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Pool</th>
+              <th>DEX</th>
+              <th>Price (USD)</th>
+              <th>Pool Liquidity</th>
+              <th>24h Volume</th>
+              <th>24h Change</th>
+            </tr>
+          </thead>
+          <tbody id="poolsBody">
+            <tr><td colspan="6" class="muted">Fetching live Solana pools...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fmtUsd = (n) => '$' + Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+
+    async function loadTrending() {
+      const res = await fetch('/api/trending');
+      const data = await res.json();
+      const bmEl = document.getElementById('benchmarks');
+      const bms = data.benchmarks || {};
+      const entries = Object.entries(bms).slice(0, 4);
+      bmEl.innerHTML = entries.map(([id, info]) => {
+        const ch = Number(info.usd_24h_change || 0);
+        const cls = ch >= 0 ? 'risk-LOW' : 'risk-HIGH';
+        return `<div class="card">
+          <div class="muted" style="text-transform:uppercase;">${id.replace(/-/g, ' ')}</div>
+          <div style="font-size:1.25rem;font-weight:700;">$${Number(info.usd || 0).toLocaleString()}</div>
+          <div class="${cls} mono">${ch >= 0 ? '+' : ''}${ch.toFixed(2)}% (24h)</div>
+        </div>`;
+      }).join('');
+
+      const tbody = document.getElementById('poolsBody');
+      tbody.innerHTML = (data.pools || []).map((p) => `
+        <tr class="clickable" data-mint="${p.baseTokenAddress}">
+          <td><strong>${p.name}</strong><div class="mono muted">${p.baseTokenAddress.slice(0,8)}...</div></td>
+          <td>${p.dex}</td>
+          <td class="mono">$${p.basePriceUsd < 0.01 ? p.basePriceUsd.toExponential(2) : p.basePriceUsd.toFixed(4)}</td>
+          <td class="mono">${fmtUsd(p.reserveUsd)}</td>
+          <td class="mono">${fmtUsd(p.volume24hUsd)}</td>
+          <td class="mono ${p.priceChange24h >= 0 ? 'risk-LOW' : 'risk-HIGH'}">${p.priceChange24h.toFixed(2)}%</td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('tr[data-mint]').forEach((tr) => {
+        tr.addEventListener('click', () => {
+          document.getElementById('mintInput').value = tr.dataset.mint;
+          analyzeToken();
+        });
+      });
+    }
+
+    async function analyzeToken() {
+      const mint = document.getElementById('mintInput').value.trim();
+      const size = Number(document.getElementById('sizeInput').value || 1000);
+      const out = document.getElementById('analysisResult');
+      out.innerHTML = '<span class="muted">Querying CoinGecko & Solana Mainnet RPC...</span>';
+      try {
+        const res = await fetch(`/api/analyze?mint=${encodeURIComponent(mint)}&tradeSizeUsd=${size}`);
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'Analysis failed');
+
+        const m = d.marketInfo || {};
+        const mi = d.mintInfo;
+        const r = d.risk;
+        const tp = d.topPool;
+
+        out.innerHTML = `
+          <div class="grid" style="margin-top:12px;">
+            <div class="card">
+              <div class="muted">Token</div>
+              <div style="font-size:1.15rem;font-weight:700;">${m.name || 'SPL Token'} (${m.symbol || '?'})</div>
+              <div class="mono">Price: $${m.priceUsd || 0}</div>
+              <div class="muted">FDV: ${fmtUsd(m.fdvUsd)}</div>
+            </div>
+            <div class="card">
+              <div class="muted">Execution Risk Score</div>
+              <div style="font-size:1.35rem;font-weight:700;" class="risk-${r.level}">${r.score}/100 (${r.level})</div>
+              <div class="mono muted">Est. Slippage ($${size}): ${r.slippageEstimates.usd1000 && size === 1000 ? r.slippageEstimates.usd1000 : ((size / ((tp?.reserveUsd || 1)/2 + size))*100).toFixed(3)}%</div>
+            </div>
+            <div class="card">
+              <div class="muted">On-Chain SPL Authorities</div>
+              <div>Mint Auth: <strong class="${mi?.mintAuthority ? 'risk-HIGH' : 'risk-LOW'}">${mi ? (mi.mintAuthority ? 'ACTIVE' : 'Renounced') : 'N/A'}</strong></div>
+              <div>Freeze Auth: <strong class="${mi?.freezeAuthority ? 'risk-HIGH' : 'risk-LOW'}">${mi ? (mi.freezeAuthority ? 'ACTIVE' : 'Renounced') : 'N/A'}</strong></div>
+              <div class="muted mono">Top Pool Depth: ${tp ? fmtUsd(tp.reserveUsd) : 'None'}</div>
+            </div>
+          </div>
+          <div><strong>Risk Breakdown:</strong><ul>${r.reasons.map(x => `<li>${x}</li>`).join('')}</ul></div>
+        `;
+      } catch (e) {
+        out.innerHTML = `<span class="risk-HIGH">Error: ${e.message}</span>`;
+      }
+    }
+
+    document.getElementById('analyzeBtn').addEventListener('click', analyzeToken);
+
+    document.getElementById('connectBtn').addEventListener('click', async () => {
+      const provider = window.solana;
+      if (!provider || !provider.isPhantom) {
+        const manual = prompt('Phantom extension not detected in this browser. Paste any Solana public address to inspect:');
+        if (manual) loadWallet(manual.trim());
+        return;
+      }
+      const resp = await provider.connect();
+      loadWallet(resp.publicKey.toString());
+    });
+
+    async function loadWallet(addr) {
+      document.getElementById('walletStatus').textContent = `Wallet: ${addr.slice(0,4)}...${addr.slice(-4)}`;
+      const panel = document.getElementById('walletPanel');
+      panel.style.display = 'block';
+      const det = document.getElementById('walletDetails');
+      det.textContent = 'Fetching Solana balances...';
+      const res = await fetch(`/api/wallet?address=${encodeURIComponent(addr)}`);
+      const d = await res.json();
+      det.innerHTML = `<div class="mono">Address: ${d.address} | SOL: <strong>${d.solBalance.toFixed(4)}</strong> | SPL Tokens: ${d.tokenCount}</div>`;
+    }
+
+    loadTrending();
+    analyzeToken();
+  </script>
+</body>
+</html>

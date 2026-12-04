@@ -1,0 +1,14 @@
+{
+  "name": "solpulse",
+  "version": "1.0.0",
+  "description": "Solana DEX Execution-Quality, Slippage & On-Chain Mint Risk Terminal powered by CoinGecko API and Solana RPC",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT"
+}
